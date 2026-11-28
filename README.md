@@ -8,3 +8,5 @@ Lern-App im Flag-Football-Stil: Karteikarten (Huddle), Quiz-Drives bis zum Touch
 - **Archiv:** 3 Tage nach einem Test oder einer Schularbeit wandert das Fach automatisch in den Archiv-Ordner (`archive.js`, wie in Emmas App). Dort bleibt es spielbar, in der Elternansicht steht es zugeklappt unter „Archiv“.
 
 Die ganze App steckt in `index.html` und läuft über GitHub Pages.
+- **Englisch (2. Schularbeit 2.12.):** Stoff in `content-englisch.js` (Unit 3 + 4), mit Schreibspiel zum Eintippen.
+- **Probeschularbeiten:** `Probeschularbeit-Englisch-1.pdf` und `-2.pdf` (je 50 Min., mit Lösungen, Notenschlüssel und Hörtext zum Vorlesen), verlinkt in der Elternansicht. Neu erzeugen: `python3 tools/probeschularbeiten.py && node tools/pdf.js`.

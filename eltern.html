@@ -35,6 +35,11 @@ body{margin:0}
 .entry .body{grid-column:2;min-width:0;overflow-wrap:anywhere}
 .entry .score{grid-column:2;font-family:var(--f-board);color:var(--muted);font-size:.92rem;letter-spacing:.04em}
 .note{font-size:.9rem;color:var(--muted);max-width:65ch}
+.exams{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.examrow{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
+.examrow b{font-family:var(--f-board);letter-spacing:.04em;font-size:1.1rem}
+.linkbtn{color:var(--muted);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.linkbtn:hover{color:var(--chalk)}
 .empty{background:var(--panel);border:2px dashed var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px}
 </style>
 </head>
@@ -58,7 +63,45 @@ try {
   if (c && RE.test(c)) { code = c; lsSet(CODE_KEY, c); u.searchParams.delete("code"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
 } catch {}
 let hist = lsGet(HIST_KEY, []);
-const st = { loading: false, error: "", last: null, confirmClear: false, msg: "" };
+const st = { loading: false, error: "", last: null, confirmClear: false, msg: "", printMsg: "" };
+
+/* Probeschularbeiten (wie bei Emma): vor der Schularbeit oben, danach zugeklappt im Archiv */
+function examBlock() {
+  const en = BUILTIN.find(s => s.id === "englisch");
+  if (!en) return "";
+  const rows = [1, 2].map(n => `<div class="examrow"><b>Probeschularbeit ${n}</b>
+    <div class="row"><button class="btn small primary" data-act="printx" data-n="${n}">Drucken</button>
+    <a class="linkbtn" href="probeschularbeit-${n}.html">Als Seite öffnen</a>
+    <a class="linkbtn" href="Probeschularbeit-Englisch-${n}.pdf" download>PDF herunterladen</a></div></div>`).join("");
+  const body = `<p class="note">2. Schularbeit Englisch (Unit 3 + 4), je 50 Minuten. Aufbau wie laut Stoffzettel: Listening, Vocabulary, Grammar, Writing. Lösungen, Notenschlüssel und der <b>Hörtext zum Vorlesen</b> (2× vorlesen, wie bei der Schularbeit) stehen auf den letzten Seiten.</p>
+    ${rows}
+    <p class="note">Am Handy öffnet „Drucken“ das Teilen-Menü – dort „Drucken“ wählen. Am Computer erscheint direkt der Druckdialog.</p>
+    ${st.printMsg ? `<p class="err">${esc(st.printMsg)}</p>` : ""}`;
+  return ARCHIV.info(en).fullyArchived
+    ? `<details class="parch"><summary>Archiv: Probeschularbeiten (2. Schularbeit Englisch)</summary><div class="exams">${body}</div></details>`
+    : `<section class="exams"><h2>Probeschularbeiten zum Ausdrucken</h2>${body}</section>`;
+}
+const PDFS = {};
+[1, 2].forEach(n => fetch(`Probeschularbeit-Englisch-${n}.pdf`).then(r => r.ok ? r.blob() : null)
+  .then(bl => { if (bl) PDFS[n] = new File([bl], `Probeschularbeit-Englisch-${n}.pdf`, { type: "application/pdf" }); }).catch(() => {}));
+const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function printExam(n) {
+  st.printMsg = "";
+  const f = PDFS[n];
+  if (mobile && f && navigator.canShare && navigator.canShare({ files: [f] })) {
+    navigator.share({ files: [f], title: `Probeschularbeit Englisch ${n}` }).catch(err => { if (!(err && err.name === "AbortError")) printViaFrame(n); });
+    return;
+  }
+  printViaFrame(n);
+}
+function printViaFrame(n) {
+  document.getElementById("printframe")?.remove();
+  const fr = document.createElement("iframe");
+  fr.id = "printframe"; fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  fr.src = `probeschularbeit-${n}.html`;
+  fr.onload = () => setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { location.href = `probeschularbeit-${n}.html`; } }, 400);
+  document.body.appendChild(fr);
+}
 
 const KIND = { status: "Stand", td: "Touchdown", cards: "Karteikarten", drill: "Two-Minute Drill", abort: "Abgebrochen", test: "Test", other: "Nachricht" };
 function parse(h) {
@@ -110,12 +153,13 @@ function ago(d) {
   const days = Math.round(h / 24);
   return days === 1 ? "vor 1 Tag" : `vor ${days} Tagen`;
 }
-function countdown(test) {
+function countdown(test, name) {
   if (!test) return "";
+  const sa = /schularbeit/i.test(name || "");
   const t = new Date(test + "T00:00:00"), n = new Date(); n.setHours(0, 0, 0, 0);
   const d = Math.round((t - n) / 864e5);
-  if (d < 0) return ""; if (d === 0) return "Heute ist Test"; if (d === 1) return "Morgen ist Test";
-  return `Noch ${d} Tage bis zum Test`;
+  if (d < 0) return ""; if (d === 0) return sa ? "Heute ist Schularbeit" : "Heute ist Test"; if (d === 1) return sa ? "Morgen ist Schularbeit" : "Morgen ist Test";
+  return `Noch ${d} Tage bis zu${sa ? "r Schularbeit" : "m Test"}`;
 }
 
 function renderSetup() {
@@ -149,14 +193,14 @@ function render() {
       return `<div class="topic"><span>${esc(tn)}</span><span class="chips">${chips}</span></div>`;
     }).join("");
     const done = topicNames.filter(tn => P.some(e => e.subj === name && e.topic === tn && e.kind === "td")).length;
-    const cd = b && countdown(b.test);
+    const cd = b && countdown(b.test, b.testName);
     const A = b ? ARCHIV.info(b) : null;
     if (A && A.fullyArchived) {
       // Vergangener Test: zugeklappt im Archiv (wie bei Emma)
       return `<details class="parch"><summary>Archiv: ${esc(name)} · ${A.archivedTests.map(t => esc(t.name) + " " + t.date.split("-").reverse().slice(0, 2).join(".") + ".").join(" · ")} (${done}/${topicNames.length} Themen mit Touchdown)</summary><div class="topics">${rows}</div></details>`;
     }
     return `<section style="display:flex;flex-direction:column;gap:10px"><div class="spread"><h2>${esc(name)}</h2><span class="stand">${done}/${topicNames.length} Themen mit Touchdown${cd ? ` · <b>${cd}</b>` : ""}</span></div><div class="topics">${rows}</div></section>`;
-  }).join("");
+  }).sort((x, y) => (x.startsWith("<details") ? 1 : 0) - (y.startsWith("<details") ? 1 : 0)).join(""); // Archiv nach unten
 
   // Verlauf nach Tagen
   let feed = "", lastDay = "";
@@ -185,6 +229,7 @@ function render() {
     </div>
     ${st.error ? `<p class="err">${esc(st.error)}</p>` : ""}
     ${!P.length && !latest ? `<div class="empty"><h3>Noch nichts da</h3><p class="muted">Sobald Sami eine Übung beendet, erscheint sie hier mit Punktestand. Prüfe, ob in seiner Lernapp unter Trophäen → Eltern-Benachrichtigung derselbe Code eingetragen ist.</p></div>` : ""}
+    ${examBlock()}
     ${subjBlocks}
     ${P.length ? `<h2>Verlauf</h2><div class="feed">${feed}</div>` : ""}
     <p class="note">Gratis-Dienst ntfy.sh: Neue Übungen sind dort etwa 12 Stunden abrufbar. Was diese Seite einmal geladen hat, bleibt auf deinem Handy gespeichert. Öffne die Elternansicht also am besten einmal am Tag.</p>
@@ -200,6 +245,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const a = b.dataset.act;
   if (a === "refresh") refresh();
+  if (a === "printx") printExam(+b.dataset.n);
   if (a === "savecode") {
     const v = $("#f-code").value.trim();
     if (!RE.test(v)) { st.msg = "Der Code darf nur Buchstaben, Zahlen, - und _ enthalten (8–64 Zeichen)."; render(); return; }
