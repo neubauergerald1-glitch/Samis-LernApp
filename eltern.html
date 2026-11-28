@@ -41,6 +41,7 @@ body{margin:0}
 <body>
 <main class="wrap" id="app" aria-live="polite"></main>
 <script src="content.js"></script>
+<script src="archive.js"></script>
 <script>
 const CODE_KEY = "td_parent_code", HIST_KEY = "td_parent_hist";
 const RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -148,6 +149,11 @@ function render() {
     }).join("");
     const done = topicNames.filter(tn => P.some(e => e.subj === name && e.topic === tn && e.kind === "td")).length;
     const cd = b && countdown(b.test);
+    const A = b ? ARCHIV.info(b) : null;
+    if (A && A.fullyArchived) {
+      // Vergangener Test: zugeklappt im Archiv (wie bei Emma)
+      return `<details class="parch"><summary>Archiv: ${esc(name)} · ${A.archivedTests.map(t => esc(t.name) + " " + t.date.split("-").reverse().slice(0, 2).join(".") + ".").join(" · ")} (${done}/${topicNames.length} Themen mit Touchdown)</summary><div class="topics">${rows}</div></details>`;
+    }
     return `<section style="display:flex;flex-direction:column;gap:10px"><div class="spread"><h2>${esc(name)}</h2><span class="stand">${done}/${topicNames.length} Themen mit Touchdown${cd ? ` · <b>${cd}</b>` : ""}</span></div><div class="topics">${rows}</div></section>`;
   }).join("");
 

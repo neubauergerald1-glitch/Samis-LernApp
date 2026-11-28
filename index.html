@@ -23,6 +23,7 @@
 <main class="wrap" id="app" aria-live="polite"></main>
 
 <script src="content.js"></script>
+<script src="archive.js"></script>
 <script>
 /* ========================= Helpers ========================= */
 const $ = s => document.querySelector(s);
@@ -183,10 +184,13 @@ function render() {
   if (v === "drive") return renderDrive();
   if (v === "add") return renderAdd();
   if (v === "locker") return renderLocker();
+  if (v === "archive") return renderArchive();
 }
 
 function renderHome() {
-  const cards = subjects().map(s => {
+  const list = subjects().filter(s => !ARCHIV.info(s).fullyArchived);
+  const nArch = archiveCount();
+  const cards = list.map(s => {
     const p = subjProgress(s);
     const pct = p.cards ? Math.round(p.known / p.cards * 100) : 0;
     return `<button class="subj" data-act="subject" data-s="${esc(s.id)}">
@@ -203,13 +207,21 @@ function renderHome() {
     <div class="grid">${cards}
       <button class="subj add" data-act="add"><span class="plus">+</span><span class="eyebrow">Fach hinzufügen</span></button>
     </div>
+    ${list.length ? "" : `<p class="muted">Gerade steht kein Test an. Leg mit „Fach hinzufügen“ den Stoff für den nächsten Test an – oder übe alte Tests im Archiv.</p>`}
+    ${nArch ? archTile(`${nArch} vergangene${nArch === 1 ? "r Test" : " Tests"} – jederzeit nachschauen und üben`) : ""}
     <p class="sync">${esc(syncLabel)}</p>`;
 }
 
 function renderSubject() {
   const s = getSubj(view.s); if (!s) return go("home");
+  const A = ARCHIV.info(s);
+  if (A.fullyArchived) return go("archive", { open: s.id });
   const p = subjProgress(s);
-  const rows = s.topics.map((t, i) => {
+  const rows = A.active.map((t, i) => topicRow(s, t, i)).join("");
+  app.innerHTML = renderSubjectPage(s, p, rows, A);
+}
+function topicRow(s, t, i) {
+  {
     const st = S.topics[tKey(s, t)] || {};
     const known = (t.cards || []).filter((_, k) => S.cards[tKey(s, t) + "|" + k]).length;
     const nq = pool(s, t).length;
@@ -226,8 +238,10 @@ function renderSubject() {
         ${(t.cards || []).length ? `<button class="btn small" data-act="huddle" data-s="${esc(s.id)}" data-t="${esc(t.id)}">Huddle</button>` : ""}
         ${nq ? `<button class="btn small primary" data-act="drive" data-s="${esc(s.id)}" data-t="${esc(t.id)}">Drive</button>` : ""}
       </div></div>`;
-  }).join("");
-  app.innerHTML = `${board(s.test && countdown(s.test) ? `<b>${esc(s.name)}</b> · ${countdown(s.test)} (${fmtDate(s.test)})` : `<b>${esc(s.name)}</b> · ${p.tds}/${p.topics} Touchdowns`)}
+  }
+}
+function renderSubjectPage(s, p, rows, A) {
+  return `${board(s.test && countdown(s.test) ? `<b>${esc(s.name)}</b> · ${countdown(s.test)} (${fmtDate(s.test)})` : `<b>${esc(s.name)}</b> · ${p.tds}/${p.topics} Touchdowns`)}
     <button class="back" data-act="home">← Alle Fächer</button>
     <div class="spread"><h1>${esc(s.name)}</h1>
       ${s.builtin ? "" : `<div class="row"><button class="btn small ghost" data-act="edit" data-s="${esc(s.id)}">Bearbeiten</button><button class="btn small danger" data-act="askdel">Löschen</button></div>`}
@@ -239,8 +253,35 @@ function renderSubject() {
       <div><span class="eyebrow" style="color:var(--post)">Generalprobe</span><h2>Two-Minute Drill</h2>
       <p>2 Minuten, Fragen aus allen Themen gemischt. Jede richtige Antwort = 10 Yards. Wie viele Touchdowns schaffst du?</p></div>
       <button class="btn primary" data-act="drill" data-s="${esc(s.id)}">Snap!</button>
-    </section>` : ""}`;
+    </section>` : ""}
+    ${A.archivedTests.length ? archTile(A.archivedTests.map(t => esc(s.name) + " · " + esc(t.name) + " " + fmtDate(t.date)).join(" · ")) : ""}`;
 }
+
+/* ---------- Archiv (wie bei Emma: archive.js) ---------- */
+function archiveCount() { return subjects().reduce((n, s) => n + ARCHIV.info(s).archivedTests.length, 0); }
+const archTile = sub => `<button class="archtile" data-act="archive"><span class="folder" aria-hidden="true"></span><span><b>Archiv</b><span class="muted">${sub}</span></span><span aria-hidden="true">›</span></button>`;
+let archOpen = null;
+function renderArchive() {
+  if (view.open) archOpen = view.open;
+  const folders = subjects().map(s => {
+    const A = ARCHIV.info(s);
+    return A.archivedTests.map(t => {
+      const ts = A.topicsOf(t), key = s.id + "|" + t.date;
+      const tds = ts.filter(x => S.topics[tKey(s, x)]?.td).length;
+      const drill = ts.flatMap(x => pool(s, x)).length >= 4 ? `<button class="btn small primary" data-act="drill" data-s="${esc(s.id)}">Two-Minute Drill</button>` : "";
+      return `<details class="archfolder" data-key="${esc(key)}" ${archOpen === key || archOpen === s.id ? "open" : ""}>
+        <summary><span class="folder" aria-hidden="true"></span><span><b>${esc(s.name)} · ${esc(t.name)}</b><span class="muted">${fmtDate(t.date)} · ${ts.length} Spielzüge · ${tds} mit Touchdown</span></span></summary>
+        <div class="archbody">${drill}<div class="plays">${ts.map((x, i) => topicRow(s, x, i)).join("")}</div></div>
+      </details>`;
+    }).join("");
+  }).join("");
+  app.innerHTML = `${board("<b>Archiv</b> · vergangene Tests und Schularbeiten")}
+    <button class="back" data-act="home">← Alle Fächer</button>
+    <h1>Archiv</h1>
+    <p class="muted">Hier landen Tests und Schularbeiten ${ARCHIV.DAYS} Tage nach dem Termin. Alle Spielzüge kannst du weiter im Huddle und als Drive üben – deine Punkte und Touchdowns bleiben erhalten.</p>
+    ${folders || `<div class="help"><b>Noch leer</b><span class="muted">Sobald ein Test vorbei ist, findest du ihn hier.</span></div>`}`;
+}
+document.addEventListener("toggle", e => { if (e.target.matches?.(".archfolder") && e.target.open) archOpen = e.target.dataset.key; }, true);
 
 /* ---------- Huddle (Karteikarten) ---------- */
 let H = null;
@@ -604,6 +645,7 @@ document.addEventListener("click", e => {
     case "add": go("add"); break;
     case "edit": go("add", { edit: sid }); break;
     case "locker": go("locker"); break;
+    case "archive": go("archive"); break;
     case "askdel": view.confirmDel = true; render(); break;
     case "canceldel": view.confirmDel = false; render(); break;
     case "del": deleteSubject(sid); break;
