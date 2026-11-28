@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="eltern.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261128-133838">
 <style>
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
@@ -45,9 +45,29 @@ body{margin:0}
 </head>
 <body>
 <main class="wrap" id="app" aria-live="polite"></main>
-<script src="content.js"></script>
-<script src="content-englisch.js"></script>
-<script src="archive.js"></script>
+<script>
+/* Selbst-Update: Ist auf GitHub eine neuere Version, lädt sich die Seite einmal frisch neu (umgeht den Handy-Cache). */
+const APP_VERSION = "20261128-133838";
+(function () {
+  let busy = false;
+  function check() {
+    if (busy) return; busy = true;
+    fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
+      busy = false;
+      if (!j || !j.v || j.v === APP_VERSION) return;
+      let tried = null; try { tried = sessionStorage.getItem("td_upd"); } catch {}
+      if (tried === j.v) return; // nur ein Versuch pro Version, keine Endlosschleife
+      try { sessionStorage.setItem("td_upd", j.v); } catch {}
+      const u = new URL(location.href); u.searchParams.set("v", j.v); location.replace(u.toString());
+    }).catch(() => { busy = false; });
+  }
+  check();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+})();
+</script>
+<script src="content.js?v=20261128-133838"></script>
+<script src="content-englisch.js?v=20261128-133838"></script>
+<script src="archive.js?v=20261128-133838"></script>
 <script>
 const CODE_KEY = "td_parent_code", HIST_KEY = "td_parent_hist";
 const RE = /^[A-Za-z0-9_-]{8,64}$/;
