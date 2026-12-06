@@ -8,7 +8,7 @@ v = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
 for name in ["index.html", "eltern.html"]:
     p = root / name
     s = p.read_text(encoding="utf-8")
-    s = re.sub(r'((?:src|href)="(?:app\.css|content\.js|content-englisch\.js|archive\.js))(?:\?v=[^"]*)?"', rf'\1?v={v}"', s)
+    s = re.sub(r'((?:src|href)="(?:app\.css|content\.js|content-englisch\.js|content-deutsch\.js|archive\.js))(?:\?v=[^"]*)?"', rf'\1?v={v}"', s)
     s = re.sub(r'const APP_VERSION = "[^"]*";', f'const APP_VERSION = "{v}";', s)
     p.write_text(s, encoding="utf-8")
 print("Version", v)
