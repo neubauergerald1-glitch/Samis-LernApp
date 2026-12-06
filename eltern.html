@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="eltern.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=20261128-133838">
+<link rel="stylesheet" href="app.css?v=20261206-154959">
 <style>
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
@@ -37,6 +37,7 @@ body{margin:0}
 .note{font-size:.9rem;color:var(--muted);max-width:65ch}
 .exams{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .examrow{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
+.exams h3{font-family:var(--f-board);letter-spacing:.06em;color:var(--post);margin-top:4px}
 .examrow b{font-family:var(--f-board);letter-spacing:.04em;font-size:1.1rem}
 .linkbtn{color:var(--muted);text-decoration:underline;text-underline-offset:3px;font-weight:600}
 .linkbtn:hover{color:var(--chalk)}
@@ -47,7 +48,7 @@ body{margin:0}
 <main class="wrap" id="app" aria-live="polite"></main>
 <script>
 /* Selbst-Update: Ist auf GitHub eine neuere Version, lädt sich die Seite einmal frisch neu (umgeht den Handy-Cache). */
-const APP_VERSION = "20261128-133838";
+const APP_VERSION = "20261206-154959";
 (function () {
   let busy = false;
   function check() {
@@ -65,9 +66,9 @@ const APP_VERSION = "20261128-133838";
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
 })();
 </script>
-<script src="content.js?v=20261128-133838"></script>
-<script src="content-englisch.js?v=20261128-133838"></script>
-<script src="archive.js?v=20261128-133838"></script>
+<script src="content.js?v=20261206-154959"></script>
+<script src="content-englisch.js?v=20261206-154959"></script>
+<script src="archive.js?v=20261206-154959"></script>
 <script>
 const CODE_KEY = "td_parent_code", HIST_KEY = "td_parent_hist";
 const RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -86,40 +87,49 @@ let hist = lsGet(HIST_KEY, []);
 const st = { loading: false, error: "", last: null, confirmClear: false, msg: "", printMsg: "" };
 
 /* Probeschularbeiten (wie bei Emma): vor der Schularbeit oben, danach zugeklappt im Archiv */
+const EXAMS = [
+  { id: "deutsch", subj: "Deutsch", date: "2026-12-14", title: "2. Schularbeit Deutsch (14.12.)", n: 4,
+    html: n => `probeschularbeit-deutsch-${n}.html`, pdf: n => `Probeschularbeit-Deutsch-${n}.pdf`,
+    names: ["Kaiserschmarrn (Rezept)", "Windlicht (Bastelanleitung)", "Vanillekipferl (Rezept)", "Fahrradschlauch flicken"],
+    note: "Vorgangsbeschreibung im Passiv, je 50 Minuten: Teil A Passiv-Check (10 Min.), Teil B Aufsatz (40 Min.). Lösungen, Musteraufsatz und Bewertungsraster auf den letzten Seiten." },
+  { id: "englisch", subj: "Englisch", date: "2026-12-02", title: "2. Schularbeit Englisch (2.12.)", n: 2,
+    html: n => `probeschularbeit-${n}.html`, pdf: n => `Probeschularbeit-Englisch-${n}.pdf`, names: [],
+    note: "Unit 3 + 4, je 50 Minuten: Listening, Vocabulary, Grammar, Writing. Lösungen, Notenschlüssel und Hörtext zum Vorlesen auf den letzten Seiten." },
+];
 function examBlock() {
-  const en = BUILTIN.find(s => s.id === "englisch");
-  if (!en) return "";
-  const rows = [1, 2].map(n => `<div class="examrow"><b>Probeschularbeit ${n}</b>
-    <div class="row"><button class="btn small primary" data-act="printx" data-n="${n}">Drucken</button>
-    <a class="linkbtn" href="probeschularbeit-${n}.html">Als Seite öffnen</a>
-    <a class="linkbtn" href="Probeschularbeit-Englisch-${n}.pdf" download>PDF herunterladen</a></div></div>`).join("");
-  const body = `<p class="note">2. Schularbeit Englisch (Unit 3 + 4), je 50 Minuten. Aufbau wie laut Stoffzettel: Listening, Vocabulary, Grammar, Writing. Lösungen, Notenschlüssel und der <b>Hörtext zum Vorlesen</b> (2× vorlesen, wie bei der Schularbeit) stehen auf den letzten Seiten.</p>
-    ${rows}
-    <p class="note">Am Handy öffnet „Drucken“ das Teilen-Menü – dort „Drucken“ wählen. Am Computer erscheint direkt der Druckdialog.</p>
-    ${st.printMsg ? `<p class="err">${esc(st.printMsg)}</p>` : ""}`;
-  return ARCHIV.info(en).fullyArchived
-    ? `<details class="parch"><summary>Archiv: Probeschularbeiten (2. Schularbeit Englisch)</summary><div class="exams">${body}</div></details>`
-    : `<section class="exams"><h2>Probeschularbeiten zum Ausdrucken</h2>${body}</section>`;
+  const set = ex => {
+    const rows = Array.from({ length: ex.n }, (_, i) => i + 1).map(n => `<div class="examrow"><b>Probeschularbeit ${n}${ex.names[n - 1] ? ` <span class="muted" style="font-weight:500">· ${esc(ex.names[n - 1])}</span>` : ""}</b>
+      <div class="row"><button class="btn small primary" data-act="printx" data-x="${ex.id}" data-n="${n}">Drucken</button>
+      <a class="linkbtn" href="${ex.html(n)}">Als Seite öffnen</a>
+      <a class="linkbtn" href="${ex.pdf(n)}" download>PDF herunterladen</a></div></div>`).join("");
+    return `<p class="note">${ex.note}</p>${rows}`;
+  };
+  const active = EXAMS.filter(ex => ARCHIV.daysSince(ex.date) < ARCHIV.DAYS);
+  const old = EXAMS.filter(ex => ARCHIV.daysSince(ex.date) >= ARCHIV.DAYS);
+  const hint = `<p class="note">Am Handy öffnet „Drucken“ das Teilen-Menü – dort „Drucken“ wählen. Am Computer erscheint direkt der Druckdialog.</p>${st.printMsg ? `<p class="err">${esc(st.printMsg)}</p>` : ""}`;
+  return (active.length ? `<section class="exams"><h2>Probeschularbeiten zum Ausdrucken</h2>${active.map(ex => `<h3>${esc(ex.title)}</h3>${set(ex)}`).join("")}${hint}</section>` : "")
+    + old.map(ex => `<details class="parch"><summary>Archiv: Probeschularbeiten ${esc(ex.title)}</summary><div class="exams">${set(ex)}${hint}</div></details>`).join("");
 }
 const PDFS = {};
-[1, 2].forEach(n => fetch(`Probeschularbeit-Englisch-${n}.pdf`).then(r => r.ok ? r.blob() : null)
-  .then(bl => { if (bl) PDFS[n] = new File([bl], `Probeschularbeit-Englisch-${n}.pdf`, { type: "application/pdf" }); }).catch(() => {}));
+EXAMS.forEach(ex => { for (let n = 1; n <= ex.n; n++) fetch(ex.pdf(n)).then(r => r.ok ? r.blob() : null)
+  .then(bl => { if (bl) PDFS[ex.id + n] = new File([bl], ex.pdf(n), { type: "application/pdf" }); }).catch(() => {}); });
 const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-function printExam(n) {
+function printExam(x, n) {
   st.printMsg = "";
-  const f = PDFS[n];
+  const ex = EXAMS.find(e => e.id === x) || EXAMS[0];
+  const f = PDFS[ex.id + n];
   if (mobile && f && navigator.canShare && navigator.canShare({ files: [f] })) {
-    navigator.share({ files: [f], title: `Probeschularbeit Englisch ${n}` }).catch(err => { if (!(err && err.name === "AbortError")) printViaFrame(n); });
+    navigator.share({ files: [f], title: `Probeschularbeit ${ex.subj} ${n}` }).catch(err => { if (!(err && err.name === "AbortError")) printViaFrame(ex.html(n)); });
     return;
   }
-  printViaFrame(n);
+  printViaFrame(ex.html(n));
 }
-function printViaFrame(n) {
+function printViaFrame(src) {
   document.getElementById("printframe")?.remove();
   const fr = document.createElement("iframe");
   fr.id = "printframe"; fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-  fr.src = `probeschularbeit-${n}.html`;
-  fr.onload = () => setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { location.href = `probeschularbeit-${n}.html`; } }, 400);
+  fr.src = src;
+  fr.onload = () => setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { location.href = src; } }, 400);
   document.body.appendChild(fr);
 }
 
@@ -265,7 +275,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const a = b.dataset.act;
   if (a === "refresh") refresh();
-  if (a === "printx") printExam(+b.dataset.n);
+  if (a === "printx") printExam(b.dataset.x, +b.dataset.n);
   if (a === "savecode") {
     const v = $("#f-code").value.trim();
     if (!RE.test(v)) { st.msg = "Der Code darf nur Buchstaben, Zahlen, - und _ enthalten (8–64 Zeichen)."; render(); return; }
